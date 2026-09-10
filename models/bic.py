@@ -14,7 +14,7 @@ from torch.optim import  Adam
 from models.utils.continual_model import ContinualModel
 from utils.args import *
 from utils.batch_norm import bn_track_stats
-from utils.buffer import Buffer, icarl_replay
+from utils.buffer import Buffer, icarl_replay, icarl_replay_dn4il
 
 # based on https://github.com/sairin1202/BIC
 
@@ -64,7 +64,7 @@ class BiC(ContinualModel):
             self.net.train()
             self.lamda = 1 / (self.task+1)
 
-            icarl_replay(self, dataset, val_set_split=self.args.valset_split)
+            icarl_replay_dn4il(self, dataset, val_set_split=self.args.valset_split)
 
         if hasattr(self, 'corr_factors'):
             del self.corr_factors

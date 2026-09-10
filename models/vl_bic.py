@@ -14,7 +14,7 @@ from torch.optim import  Adam
 from models.utils.continual_model import ContinualModel
 from utils.args import *
 from utils.batch_norm import bn_track_stats
-from utils.buffer import Buffer, icarl_replay
+from utils.buffer import Buffer, icarl_replay, icarl_replay_dn4il
 from utils.aux_utils import AuxiliaryNet
 from utils.vision_lang import lossVLM
 # based on https://github.com/sairin1202/BIC
@@ -68,7 +68,7 @@ class VLBiC(ContinualModel):
             self.net.train()
             self.lamda = 1 / (self.task+1)
 
-            icarl_replay(self, dataset, val_set_split=self.args.valset_split)
+            icarl_replay_dn4il(self, dataset, val_set_split=self.args.valset_split)
 
         if hasattr(self, 'corr_factors'):
             del self.corr_factors
@@ -79,7 +79,10 @@ class VLBiC(ContinualModel):
             with bn_track_stats(self, False):
                 for data in self.val_loader:
 
-                    inputs, labels, _ = data
+                    if len(data) == 4:
+                        inputs, labels, _, _ = data
+                    else:
+                        inputs, labels, _ = data
                     inputs, labels = inputs.to(self.device), labels.to(self.device)
 
                     resp += self.forward(inputs, anticipate=fprefx == 'post')[:, :(self.task+1) * self.cpt].sum(0)
@@ -141,7 +144,7 @@ class VLBiC(ContinualModel):
                 ret[:, start_last_task:end_last_task] += self.corr_factors[0].repeat_interleave(end_last_task - start_last_task)
         return ret
 
-    def observe(self, inputs, labels, not_aug_inputs, dataset=None):
+    def observe(self, inputs, labels, not_aug_inputs, img_paths=None, dataset=None):
         self.opt.zero_grad()
         outputs, features = self.net(inputs, returnt='all')
 
@@ -181,30 +184,34 @@ class VLBiC(ContinualModel):
     def build_buffer(self, dataset):
 
         examples_per_task = self.buffer.buffer_size // self.task
-
         if self.task > 1:
             # shrink buffer
-            buf_x, buf_y, buf_tl = self.buffer.get_all_data()
+            buf_x, buf_y, buf_tl, buf_impath = self.buffer.get_all_data()
             self.buffer.empty()
 
             for ttl in buf_tl.unique():
                 idx = (buf_tl == ttl)
-                ex, lab, tasklab = buf_x[idx], buf_y[idx], buf_tl[idx]
+                ex, lab, tasklab, impath = buf_x[idx], buf_y[idx], buf_tl[idx], buf_impath[idx]
                 first = min(ex.shape[0], examples_per_task)
                 self.buffer.add_data(
                     examples=ex[:first],
                     labels=lab[:first],
-                    task_labels=tasklab[:first]
+                    task_labels=tasklab[:first],
+                    img_paths=impath
                 )
 
         counter = 0
         with torch.no_grad():
             for i, data in enumerate(dataset.train_loader):
-                _, labels, not_aug_inputs = data
+                if hasattr(dataset.train_loader.dataset, 'imlist'):
+                    _, labels, not_aug_inputs, impaths = data
+                else:
+                    _, labels, not_aug_inputs = data
                 not_aug_inputs = not_aug_inputs.to(self.device)
                 if examples_per_task - counter > 0:
                     self.buffer.add_data(examples=not_aug_inputs[:(examples_per_task - counter)],
                                      labels=labels[:(examples_per_task - counter)],
                                      task_labels=(torch.ones(self.args.batch_size) *
-                                                  (self.task - 1))[:(examples_per_task - counter)])
+                                                  (self.task - 1))[:(examples_per_task - counter)],
+                                     img_paths=impaths)
                     counter += len(not_aug_inputs)

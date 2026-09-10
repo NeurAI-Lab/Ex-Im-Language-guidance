@@ -33,7 +33,7 @@ import uuid
 import datetime
 from norm_datasets.dataset import DATASETS
 from utils.normal_training import train_normal
-from models.normal import Normal
+from models.imlg import ImLG
 import clip
 
 def lecun_fix():
@@ -130,7 +130,7 @@ def main_normal(args=None):
     elif args.arch == "vitsmallllm":
         backbone = vitsmallllm(dataset.NUM_CLASSES, args.llm_block).to(device)
     elif args.arch == "resnet18mamllm":
-        backbone = resnet18mamllm(dataset.NUM_CLASSES, 64, args.llm_block, args.llm_pretrain).to(device)
+        backbone = resnet18mamllm(dataset.NUM_CLASSES, 64, args.llm_block, args.llm_pretrain, args.insertion_layer).to(device)
     elif args.arch == "resnet50":
         backbone = resnet50(dataset.NUM_CLASSES).to(device)
     elif args.arch == "resnet18":
@@ -148,7 +148,7 @@ def main_normal(args=None):
     else:
         raise ValueError('Backbone not found')
     print("Loading backbone {}".format(backbone._get_name()))
-    model = Normal(args, backbone, dataset, device)
+    model = ImLG(args, backbone, dataset, device)
 
     if args.debug_mode:
         args.nowand = 1

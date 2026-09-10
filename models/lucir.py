@@ -17,7 +17,7 @@ from models.icarl import fill_buffer
 from models.utils.continual_model import ContinualModel
 from utils.args import *
 from utils.batch_norm import bn_track_stats
-from utils.buffer import Buffer, icarl_replay
+from utils.buffer import Buffer, icarl_replay, icarl_replay_imagefolder
 
 
 def lucir_batch_hard_triplet_loss(labels, embeddings, k, margin, num_old_classes):
@@ -158,7 +158,8 @@ class Lucir(ContinualModel):
 
         return outputs
 
-    def observe(self, inputs, labels, not_aug_inputs, logits=None, epoch=None, fitting=False):
+    def observe(self, inputs, labels, not_aug_inputs, logits=None, epoch=None, fitting=False,
+                img_paths=None, dataset=None):
         if not hasattr(self, 'classes_so_far'):
             self.register_buffer('classes_so_far', labels.unique().to('cpu'))
         else:
@@ -214,7 +215,7 @@ class Lucir(ContinualModel):
     def begin_task(self, dataset):
 
         if self.task > 0:
-            icarl_replay(self, dataset)
+            icarl_replay_imagefolder(self, dataset)
 
             with torch.no_grad():
                 # Update model classifier

@@ -62,11 +62,14 @@ class ImageFolderTest(datasets.ImageFolder):
         if hasattr(self, 'logits'):
           return img, target, original_img, self.logits[index]
 
+        # if self.ret_impath:
+        #     return img, target, not_aug_img, impath
+        # else:
         return img, target,
 
 class ImageFolderTrain(datasets.ImageFolder):
-    def __init__(self, root, files_list, transform=None, target_transform=None,
-                 loader=datasets.folder.default_loader, classes=None, class_to_idx=None, imgs=None, not_aug_transform=None):
+    def __init__(self, root, files_list, transform=None, target_transform=None, loader=datasets.folder.default_loader,
+                 classes=None, class_to_idx=None, imgs=None, not_aug_transform=None, ret_impath=False):
         """
         :param root: root path of the dataset
         :param files_list: list of filenames to include in this dataset
@@ -91,6 +94,7 @@ class ImageFolderTrain(datasets.ImageFolder):
         self.target_transform = target_transform
         self.not_aug_transform = not_aug_transform
         self.loader = loader
+        self.ret_impath = ret_impath
 
     def __getitem__(self, index):
         path, target = self.samples[index]
@@ -105,7 +109,9 @@ class ImageFolderTrain(datasets.ImageFolder):
         if self.target_transform is not None:
             target = self.target_transform(target)
 
-        if hasattr(self, 'logits'):
+        if self.ret_impath:
+            return img, target, not_aug_img, path
+        elif hasattr(self, 'logits'):
           return img, target, not_aug_img, self.logits[index]
 
         return img, target, not_aug_img
@@ -134,6 +140,8 @@ class SequentialTinyImagenet(ContinualDataset):
         self.i = 0
         self.args = args
 
+        self.ret_impath=False
+
         self.train_dataset = {}
         self.test_dataset = {}
         transform = self.TRANSFORM
@@ -148,13 +156,14 @@ class SequentialTinyImagenet(ContinualDataset):
             self.train_dataset[task] = ImageFolderTrain(
                 os.path.join(args.dataset_dir, 'train'), None, transform=transform,
                 classes=self.img_paths[task]['classes'], class_to_idx=self.img_paths[task]['class_to_idx'],
-                imgs=self.img_paths[task]['train'], not_aug_transform=not_aug_transform
+                imgs=self.img_paths[task]['train'], not_aug_transform=not_aug_transform,
+                ret_impath=self.ret_impath
             )
 
             self.test_dataset[task] = ImageFolderTest(
                 os.path.join(args.dataset_dir, 'test'), None, transform=test_transform,
                 classes=self.img_paths[task]['classes'], class_to_idx=self.img_paths[task]['class_to_idx'],
-                imgs=self.img_paths[task]['val']
+                imgs=self.img_paths[task]['val'],
             )
 
     def get_data_loaders(self):
@@ -229,3 +238,7 @@ class SequentialTinyImagenet(ContinualDataset):
     @staticmethod
     def get_minibatch_size():
         return SequentialTinyImagenet.get_batch_size()
+
+    def set_return_impath(self):
+        self.ret_impath=True
+

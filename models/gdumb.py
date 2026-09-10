@@ -52,15 +52,16 @@ def fit_buffer(self, epochs):
           all_inputs, all_labels = all_inputs[self.args.batch_size:], all_labels[self.args.batch_size:]
 
           if self.args.cutmix_alpha is not None:
-            inputs, labels_a, labels_b, lam = cutmix_data(x=buf_inputs.cpu(), y=buf_labels.cpu(), alpha=self.args.cutmix_alpha)
+            inputs, labels_a, labels_b, lam = cutmix_data(x=buf_inputs, y=buf_labels, alpha=self.args.cutmix_alpha)
             buf_inputs = inputs.to(self.device)
             buf_labels_a = labels_a.to(self.device)
             buf_labels_b = labels_b.to(self.device)
             buf_outputs = self.net(buf_inputs)
             loss = lam * self.loss(buf_outputs, buf_labels_a) + (1 - lam) * self.loss(buf_outputs, buf_labels_b)
           else:
-            buf_outputs = self.net(buf_inputs)
+            buf_outputs= self.net(buf_inputs)
             loss = self.loss(buf_outputs, buf_labels)
+
 
           loss.backward()
           optimizer.step()
@@ -75,7 +76,7 @@ class GDumb(ContinualModel):
         self.buffer = Buffer(self.args.buffer_size, self.device)
         self.task = 0
 
-    def observe(self, inputs, labels, not_aug_inputs):
+    def observe(self, inputs, labels, not_aug_inputs, dataset=None):
         self.buffer.add_data(examples=not_aug_inputs,
                              labels=labels)
         return 0

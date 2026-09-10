@@ -124,6 +124,9 @@ def train(model: ContinualModel, dataset: ContinualDataset,
             model.random_results_task = random_results_task
 
     print(file=sys.stderr)
+    trainable_params = sum(p.numel() for p in model.net.parameters() if p.requires_grad)
+    print(f"Trainable parameters: {trainable_params:,}")
+
     for t in range(dataset.N_TASKS):
         model.net.train()
         train_loader, test_loader = dataset.get_data_loaders()
@@ -149,6 +152,13 @@ def train(model: ContinualModel, dataset: ContinualDataset,
                     not_aug_inputs = not_aug_inputs.to(model.device)
                     logits = logits.to(model.device)
                     loss = model.meta_observe(inputs, labels, not_aug_inputs, logits)
+                # elif dataset.train_loader.dataset.ret_impath:
+                #     inputs, labels, not_aug_inputs, img_paths = data
+                #     inputs = inputs.to(model.device)
+                #     labels = labels.to(model.device)
+                #     not_aug_inputs = not_aug_inputs.to(model.device)
+                #     img_paths = img_paths
+                #     loss = model.meta_observe(inputs, labels, not_aug_inputs, img_paths, dataset)
                 else:
                     inputs, labels, not_aug_inputs = data
                     inputs, labels = inputs.to(model.device), labels.to(

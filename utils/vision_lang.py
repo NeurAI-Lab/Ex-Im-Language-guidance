@@ -2,7 +2,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from models.text.text_enc import get_text_embeddings
+from models.text.text_enc import get_text_embeddings, get_learned_embeddings
 # from utils.cka import cka_similarity
 
 TEX_DIM = {
@@ -10,7 +10,10 @@ TEX_DIM = {
     "sent_transf_large": 1024,
     "bert": 768,
     "clip": 512,
-    "code_lm":512
+    "code_lm": 512,
+    "learned_emb": 384,   # matches sent_transf dim for fair comparison
+    "random_emb": 384,    # random vectors are 384-dim (same as sent_transf)
+    "identity_target": 384,  # placeholder — proj heads unused for identity_target
 }
 
 class lossVLM():
@@ -59,10 +62,39 @@ class lossVLM():
 
     def loss_vlm(self, labels, dataset, features, dataloader=None):
 
-        all_text_features = get_text_embeddings(self.model, labels, dataset, dataloader)
-        all_text_features = all_text_features.to(self.device)
+        text_model = self.model.args.text_model
+
+        if text_model == "learned_emb":
+            # Trainable nn.Embedding lookup — no JSON, no pretrained LM.
+            all_text_features = get_learned_embeddings(self.model, labels)
+            all_text_features = all_text_features.to(self.device)
+        elif text_model == "random_emb":
+            # Fixed frozen random vector per class — lazy-initialized once.
+            if not hasattr(self, '_random_class_emb'):
+                # NUM_CLASSES exists on norm datasets; CL datasets use N_TASKS * N_CLASSES_PER_TASK
+                num_classes = (getattr(dataset, 'NUM_CLASSES', None) or
+                               getattr(dataset, 'N_CLASSES', None) or
+                               getattr(dataset, 'N_TASKS', 1) * getattr(dataset, 'N_CLASSES_PER_TASK', 10))
+                torch.manual_seed(42)
+                self._random_class_emb = torch.randn(num_classes, 384, device=self.device)
+                print(f"Initialized random class embeddings: {num_classes}×384, seed=42 (frozen)")
+            all_text_features = self._random_class_emb[labels]
+        elif text_model == "identity_target":
+            # G_s = identity matrix — no text embeddings needed.
+            all_text_features = None
+        else:
+            all_text_features = get_text_embeddings(self.model, labels, dataset, dataloader)
+            all_text_features = all_text_features.to(self.device)
 
         loss = 0
+        if self.model.args.loss_mode == 'sim' and text_model == "identity_target":
+            # G_t from visual features, G_s = I (each sample similar only to itself)
+            G_t = torch.mm(features, features.t())
+            G_t = torch.nn.functional.normalize(G_t)
+            G_s = torch.eye(features.shape[0], device=self.device)
+            loss = (G_t - G_s).pow(2).mean() * self.model.args.loss_wt[0]
+            return loss
+
         if self.model.args.loss_mode == 'l2':
             # all_text_features = torch.stack([text_emb for text_emb in all_text_emb])
             if self.rev_proj:

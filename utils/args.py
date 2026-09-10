@@ -48,12 +48,17 @@ def add_experiment_args(parser: ArgumentParser) -> None:
                         help='optimizer nesterov momentum.')
 
     parser.add_argument('--scheduler', default='None', choices=['None', 'cosine', 'multistep'])
+    parser.add_argument('--epoch_step', nargs='*', type=int, default=[],
+                        help='Epochs at which to decay LR (multistep fallback).')
+    parser.add_argument('--lr_decay_ratio', type=float, default=0.1,
+                        help='LR decay ratio for multistep fallback.')
     parser.add_argument('--n_epochs', type=int,
                         help='Batch size.')
     parser.add_argument('--batch_size', type=int,
                         help='Batch size.')
     parser.add_argument('--llama', action='store_true')
     parser.add_argument('--llm_block', type=str, default='clip')
+    parser.add_argument('--insertion_layer', type=str, default='layer4', choices=['layer2', 'layer3', 'layer4'])
     parser.add_argument('--llama_path', default='/volumes1/llama/llama-models/models/llama3_1/Meta-Llama-3.1-8B', type=str)
     parser.add_argument('--mode', default='normal', choices=['normal', 'vlm', 'madry', 'trades'])
     parser.add_argument('--device', default='cuda:0')

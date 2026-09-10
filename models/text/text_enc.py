@@ -34,6 +34,19 @@ class TextEncoder():
             return self.build_text_bert_encoder()
         elif self.encoder_type == "code_lm":
             return self.build_text_codelm_encoder()
+        elif self.encoder_type == "learned_emb":
+            # Learned class embeddings (nn.Embedding trained E2E).
+            # No pretrained model — embedding table is created in Normal and
+            # looked up directly in get_text_embeddings.
+            return None
+        elif self.encoder_type == "random_emb":
+            # Fixed frozen random vector per class — no LM, no descriptions.
+            # Embedding table is lazy-initialized in lossVLM.loss_vlm.
+            return None
+        elif self.encoder_type == "identity_target":
+            # G_s = identity matrix (B×B). No class embeddings needed at all.
+            # Loss is computed directly in lossVLM.loss_vlm.
+            return None
         else:
             raise ValueError('Please define a valid text encoder type: "clip", "sent_transf", or "bert"')
 
@@ -177,7 +190,7 @@ def get_text_embeddings(model, labels, dataset=None, dataloader=None, prompt='a 
             CLASS_ID = dataloader.dataset.class_to_idx
             class_name = list(CLASS_ID.keys())[label.item()]
             sentences.append(descriptions[class_name])
-        elif model.args.dataset == 'imagenet100':
+        elif model.args.dataset == 'imagenet100' or model.args.dataset == 'imagenet1k':
             CLASS_ID = dataloader.dataset.class_to_idx
             class_name = list(CLASS_ID.keys())[label.item()]
             sentences.append(descriptions[class_name])
@@ -186,3 +199,11 @@ def get_text_embeddings(model, labels, dataset=None, dataloader=None, prompt='a 
 
     embeddings = text_encoder.encode_sentences(sentences)
     return embeddings
+
+
+def get_learned_embeddings(model, labels):
+    """Return learned class embeddings for a batch of labels.
+    Unlike pretrained encoders these are NOT detached — gradients flow back
+    so the embedding table is trained end-to-end with the backbone.
+    """
+    return model.learned_class_emb(labels)

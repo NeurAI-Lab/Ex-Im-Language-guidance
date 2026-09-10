@@ -16,7 +16,7 @@ def get_latest_checkpoint(output_dir, experiment_id):
     checkpoint_files.sort(key=lambda x: int(x.split('_')[-1].split('.')[0]))
     return checkpoint_files[-1]  # Return the latest checkpoint by epoch
 
-def save_results_normal(args, file, test_loss, test_accuracy, seed=0, mu=0, sigma = 0):
+def save_results_normal(args, file, test_loss, test_accuracy, seed=0, mu=0, sigma = 0, train_time=0):
 
     names = [
         "exp",
@@ -31,6 +31,7 @@ def save_results_normal(args, file, test_loss, test_accuracy, seed=0, mu=0, sigm
         "mu",
         "sigma",
         "model_dir",
+        "train_time"
     ]
 
     values = [
@@ -46,6 +47,7 @@ def save_results_normal(args, file, test_loss, test_accuracy, seed=0, mu=0, sigm
         mu,
         sigma,
         os.path.join(args.experiment_id, 'checkpoints'),
+        train_time
     ]
 
     folder = os.path.dirname(file)
@@ -104,10 +106,15 @@ def train_normal(args, dataset, model):
     test_loader = torch.utils.data.DataLoader(testset, batch_size=args.batch_size,
                                               shuffle=False, num_workers=args.num_workers)
 
-    if 'llm' in args.arch or "vit" in args.arch:
-        optimizer = AdamW(model.backbone.parameters(), lr=args.lr, weight_decay=args.optim_wd)
+    params = list(model.backbone.parameters())
+    if getattr(args, 'text_model', None) == 'learned_emb' and hasattr(model, 'learned_class_emb'):
+        params += list(model.learned_class_emb.parameters())
+        print("Including learned_class_emb in optimizer")
+
+    if getattr(args, 'opt', 'sgd') == 'adamw' or 'llm' in args.arch or "vit" in args.arch:
+        optimizer = AdamW(params, lr=args.lr, weight_decay=args.optim_wd)
     else:
-        optimizer = SGD(model.backbone.parameters(), lr=args.lr, momentum=0.9, weight_decay=args.optim_wd)
+        optimizer = SGD(params, lr=args.lr, momentum=0.9, weight_decay=args.optim_wd)
     print("Optimizer:", optimizer.__class__.__name__)
 
     scheduler = None
@@ -125,6 +132,12 @@ def train_normal(args, dataset, model):
         optimizer.load_state_dict(checkpoint['optimizer'])
         start_epoch = checkpoint['epoch'] + 1
         print(f"Resuming training from epoch {start_epoch}")
+
+    trainable_params = sum(p.numel() for p in model.backbone.parameters() if p.requires_grad)
+    print(f"Trainable parameters: {trainable_params:,}")
+    import time
+    start = time.perf_counter()
+    print(f"start time : {start}")
 
     for epoch in tqdm(range(start_epoch, args.n_epochs + 1), desc='training epochs'):
         # adjust learning rate for SGD
@@ -146,10 +159,15 @@ def train_normal(args, dataset, model):
             torch.save(checkpoint_data, epoch_checkpoint_path)
             print(f"Checkpoint saved at epoch {epoch}")
 
+    end = time.perf_counter()
+    print(f"end time : {end}")
+    train_time = end -start
+    print(f"Time elapsed: {end - start:.2f} seconds")
+
     # get final test accuracy
     test_loss, test_accuracy, correct = eval(model.backbone, model.device, test_loader, args)
     save_results_normal(args, os.path.join(args.output_dir, args.experiment_id, 'results.csv'),
-                                 test_loss, test_accuracy)
+                                 test_loss, test_accuracy, train_time)
 
     save_dict = {
         'state_dict': model.backbone.state_dict(),

@@ -141,6 +141,9 @@ def main(args=None):
     loss = dataset.get_loss()
     model = get_model(args, backbone, loss, dataset.get_transform())
 
+    # if 'bic' in model.NAME or 'lucir' in model.name and dataset.__class__.__name__ == 'seq-tinyimg':
+    #     dataset.set_return_impath()
+
     if args.debug_mode:
         args.nowand = 1
 
